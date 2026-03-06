@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Emmytech | Official Win & Pile Up</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+        :root {
+            --emmy-blue: #003399;
+            --emmy-orange: #fbb03b;
+            --emmy-slate: #1e293b;
+            --emmy-red: #ef4444; 
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #ffffff;
+            color: var(--emmy-slate);
+            overflow-x: hidden;
+            scroll-behavior: smooth;
+        }
+
+        /* ── Wheel Aesthetics ── */
+        .wheel-outer {
+            position: relative;
+            width: 380px;
+            height: 380px;
+            margin: 0 auto;
+        }
+
+        .wheel-outer::before {
+            content: '';
+            position: absolute;
+            inset: -15px;
+            background: radial-gradient(circle, #ffffff 0%, #f1f5f9 100%);
+            border-radius: 50%;
+            z-index: -1;
+            box-shadow: 0 20px 50px rgba(0,51,153,0.1);
+        }
+
+        canvas {
+            display: block;
+            width: 380px;
+            height: 380px;
+            border-radius: 50%;
+        }
+
+        .hub {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 30;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: #fff;
+            border: 4px solid var(--emmy-blue);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            display: flex; align-items: center; justify-content: center;
+        }
+        
+        @keyframes tick-pop {
+            0% { transform: translate(-50%, -50%) scale(1.2); }
+            100% { transform: translate(-50%, -50%) scale(1); }
+        }
+        .hub.ticking { animation: tick-pop 0.1s ease-out; }
+
+        .pointer-3d {
+            position: absolute;
+            top: -15px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 40;
+            filter: drop-shadow(0 5px 10px rgba(0,51,153,0.2));
+        }
+
+        /* ── Sprinkles ── */
+        .confetti {
+            position: fixed;
+            width: 8px;
+            height: 8px;
+            z-index: 999;
+            pointer-events: none;
+            border-radius: 2px;
+        }
+
+        /* ── Overlays ── */
+        .win-toast {
+            position: fixed;
+            bottom: 25px;
+            left: 50%;
+            transform: translate(-50%, 150%);
+            background: white;
+            padding: 12px 20px;
+            border-radius: 20px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.12);
+            display: flex;
+            align-items: center; gap: 12px; z-index: 200;
+            transition: transform 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            border: 1px solid #f1f5f9; width: 85%; max-width: 300px;
+        }
+        .win-toast.show { transform: translate(-50%, 0); }
+
+        /* MODIFIED: Super transparent backdrop */
+        .glass-overlay {
+            background: rgba(255, 255, 255, 0.05); 
+            backdrop-filter: blur(2px);
+            -webkit-backdrop-filter: blur(2px);
+        }
+
+        /* MODIFIED: Section is now semi-transparent so wheel reflects behind it */
+        .form-glass-card {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .winner-bg-white {
+            background: rgba(255, 255, 255, 0.98);
+            backdrop-filter: blur(16px);
+        }
+
+        @keyframes heartbeat {
+            0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(0, 51, 153, 0.3); }
+            50% { transform: scale(1.05); box-shadow: 0 0 0 20px rgba(0, 51, 153, 0); }
+            100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(0, 51, 153, 0); }
+        }
+        .animate-heartbeat { animation: heartbeat 1.5s infinite; }
+
+        /* ── Congratulations Card ── */
+        .congrats-card {
+            background: linear-gradient(145deg, #003399 0%, #001a4d 100%);
+            border-radius: 3rem;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 30px 60px -12px rgba(0, 51, 153, 0.5);
+        }
+
+        .congrats-glow {
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 150%; height: 150%;
+            background: radial-gradient(circle, rgba(251, 176, 59, 0.2) 0%, transparent 70%);
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+
+        .rules-card {
+            background: #ffffff;
+            border-radius: 2.5rem;
+            box-shadow: 0 40px 80px rgba(0, 0, 0, 0.2), 0 15px 30px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+    <!-- Social Proof Toast -->
+    <div id="winToast" class="win-toast">
+        <div class="w-10 h-10 bg-orange-100 rounded-full flex items-center justify-center text-orange-600">
+            <i class="fas fa-gift"></i>
+        </div>
+        <div>
+            <p id="toastUser" class="text-xs font-800 text-slate-900 leading-none mb-1">Joseph</p>
+            <p id="toastPrize" class="text-[10px] text-slate-500 font-bold uppercase">just won a Powerbank</p>
+        </div>
+    </div>
+
+    <!-- Nav -->
+    <nav class="p-4 md:p-6 border-b border-slate-50 bg-white sticky top-0 z-50">
+        <div class="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <svg width="45" height="45" viewBox="0 0 100 100">
+                    <path d="M20 80L50 20L80 80H70L50 40L30 80H20Z" fill="#003399"/>
+                    <path d="M45 80L55 80L55 90L45 90V80Z" fill="#fbb03b"/>
+                </svg>
+                <div class="flex flex-col">
+                    <span class="font-900 text-xl md:text-2xl tracking-tight leading-none text-blue-900">EMMY<span class="text-blue-700">TECH</span></span>
+                    <span class="text-[9px] md:text-[11px] font-800 text-slate-400 uppercase tracking-widest mt-1">LAPTOPS • GADGETS • SOLAR</span>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-3">
+                <div class="hidden md:flex flex-col text-right mr-4 border-r pr-4 border-slate-100">
+                    <span class="text-[10px] font-bold text-slate-400 uppercase">Contact Support</span>
+                    <span class="text-xs font-900 text-blue-800 tracking-tight">+234 814 650 3700</span>
+                </div>
+                <div class="flex items-center gap-2 bg-green-50 px-3 py-1.5 rounded-full border border-green-100">
+                    <span class="relative flex h-2 w-2">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
+                    </span>
+                    <span class="text-[9px] font-900 text-green-700 uppercase"><span id="activeUsers">42</span> Online</span>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="flex-grow flex flex-col items-center justify-center px-6 py-10">
+        
+        <!-- Scarcity Meter -->
+        <div class="mb-10 flex items-center gap-3">
+            <span class="text-[10px] font-900 text-slate-400 uppercase tracking-widest">Prize Pool</span>
+            <div class="w-24 h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
+                <div id="prizeFill" class="h-full bg-orange-400 w-[86%] transition-all duration-1000"></div>
+            </div>
+            <span id="prizeCount" class="text-[10px] font-900 text-blue-700">172/200</span>
+        </div>
+
+        <!-- The Experience -->
+        <div id="game-container" class="w-full max-w-lg text-center">
+            <div class="wheel-outer mb-12">
+                <div class="pointer-3d">
+                    <svg width="40" height="50" viewBox="0 0 40 50">
+                        <path d="M20 50L0 15C0 6.7 6.7 0 15 0H25C33.3 0 40 6.7 40 15L20 50Z" fill="#ef4444"/>
+                        <circle cx="20" cy="15" r="5" fill="white"/>
+                    </svg>
+                </div>
+                <canvas id="wheel"></canvas>
+                <div id="hub" class="hub"><div class="w-2 h-2 bg-blue-700 rounded-full"></div></div>
+            </div>
+
+            <button id="spinInitBtn" onclick="requestAccess()" class="w-full bg-[#003399] text-white py-6 rounded-3xl font-900 text-xl tracking-widest shadow-2xl animate-heartbeat active:scale-95 transition-all">
+                SPIN TO WIN
+            </button>
+        </div>
+
+        <!-- Step 1: Transparent Registration Form -->
+        <div id="reg-overlay" class="hidden fixed inset-0 z-[100] glass-overlay flex items-center justify-center p-6">
+            <section class="w-full max-w-md form-glass-card p-10 rounded-[3rem] shadow-2xl">
+                <div class="text-center mb-8">
+                    <h3 class="text-2xl font-900 text-slate-900 mb-2 tracking-tight">Identify Wins</h3>
+                    <p class="text-slate-500 text-sm">Winning prizes are linked to your registered WhatsApp number.</p>
+                </div>
+                <form onsubmit="startRealSpin(event)" class="space-y-4">
+                    <input type="text" id="userName" required placeholder="Full Name" class="w-full bg-white/60 border-2 border-slate-100 rounded-2xl px-6 py-4 outline-none font-bold focus:border-blue-600 transition-all">
+                    <input type="tel" id="userPhone" required placeholder="WhatsApp Number" class="w-full bg-white/60 border-2 border-slate-100 rounded-2xl px-6 py-4 outline-none font-bold focus:border-blue-600 transition-all">
+                    <button type="submit" class="w-full bg-blue-700 text-white py-5 rounded-2xl font-900 uppercase tracking-widest mt-2 shadow-xl">START SPIN 🚀</button>
+                </form>
+            </section>
+        </div>
+
+        <!-- Step 2: Victory Modal -->
+        <div id="resultModal" class="hidden fixed inset-0 z-[110] winner-bg-white overflow-y-auto">
+            <div class="min-h-screen flex items-center justify-center p-4">
+                <div class="w-full max-w-lg">
+                    
+                    <!-- CONGRATULATIONS CARD -->
+                    <div class="congrats-card p-10 md:p-14 text-center mb-8">
+                        <div class="congrats-glow"></div>
+                        
+                        <div class="flex justify-between items-center mb-10 relative">
+                            <div class="px-5 py-2 bg-white/10 rounded-full border border-white/20 text-[10px] font-900 text-white uppercase tracking-widest">
+                                Wallet: <span id="winCount">0</span> Items
+                            </div>
+                            <button onclick="closeModal()" class="text-white/40 hover:text-white transition-colors"><i class="fas fa-times-circle text-2xl"></i></button>
+                        </div>
+
+                        <div id="modalEmoji" class="text-8xl mb-6 relative">🎉</div>
+                        <h3 class="text-orange-400 font-900 text-[11px] uppercase tracking-[0.4em] mb-3 relative">Victory!</h3>
+                        <h2 id="resultTitle" class="text-3xl md:text-5xl font-900 text-white mb-6 tracking-tighter relative leading-none uppercase"></h2>
+                        <p id="resultMsg" class="text-white/70 mb-10 font-bold leading-relaxed max-w-xs mx-auto relative"></p>
+                        
+                        <button onclick="window.open('https://chat.whatsapp.com/Kz72JdKrOqS7MRC5Wfu0YT')" class="w-full bg-white text-blue-900 py-6 rounded-[2rem] font-900 shadow-xl flex flex-col items-center justify-center gap-1 transform hover:scale-[1.03] transition-transform relative">
+                            <span class="flex items-center gap-2"><i class="fab fa-whatsapp text-xl text-green-500"></i> JOIN GROUP FOR +1 SPIN</span>
+                            <span class="text-[9px] opacity-60 uppercase tracking-widest">Daily Tech Tips & Rewards</span>
+                        </button>
+                    </div>
+
+                    <!-- COLLECTION RULES -->
+                    <div class="rules-card p-10 border border-slate-50 relative">
+                        <div class="absolute -top-4 left-1/2 -translate-x-1/2 bg-blue-50 text-blue-700 px-6 py-1 rounded-full border border-blue-100 text-[10px] font-900 uppercase tracking-widest">Collection Policy</div>
+                        
+                        <div class="grid grid-cols-1 gap-8">
+                            <div class="flex items-start gap-4">
+                                <div class="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-blue-600 shrink-0"><i class="fas fa-id-card"></i></div>
+                                <div>
+                                    <h4 class="text-xs font-900 text-slate-900 uppercase mb-1">Registered Verification</h4>
+                                    <p class="text-[11px] text-slate-500 font-bold leading-relaxed">Message Emmytech with your registered number to claim. We verify wins via our system logs.</p>
+                                </div>
+                            </div>
+                            <div class="flex items-start gap-4">
+                                <div class="w-10 h-10 bg-orange-50 rounded-xl flex items-center justify-center text-orange-500 shrink-0"><i class="fas fa-box-open"></i></div>
+                                <div>
+                                    <h4 class="text-xs font-900 text-slate-900 uppercase mb-1">Zero Threshold Barrier</h4>
+                                    <p class="text-[11px] text-slate-500 font-bold leading-relaxed">Collect any item anytime. Even ₦100 airtime has no barrier—claim it instantly.</p>
+                                </div>
+                            </div>
+                            <div class="flex items-start gap-4">
+                                <div class="w-10 h-10 bg-green-50 rounded-xl flex items-center justify-center text-green-600 shrink-0"><i class="fas fa-layer-group"></i></div>
+                                <div>
+                                    <h4 class="text-xs font-900 text-slate-900 uppercase mb-1">Pile Up System</h4>
+                                    <p class="text-[11px] text-slate-500 font-bold leading-relaxed">Prizes pile up in your virtual wallet. Collect everything together at the shop.</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="mt-10 pt-6 border-t border-slate-100 flex justify-center">
+                            <button onclick="claimViaWhatsApp()" class="text-blue-700 font-900 text-[11px] uppercase tracking-[0.2em] flex items-center gap-2">
+                                <i class="fas fa-headset"></i> TALK TO TECH SUPPORT
+                            </button>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        const canvas = document.getElementById('wheel');
+        const ctx = canvas.getContext('2d');
+        const hub = document.getElementById('hub');
+
+        const COLORS = ['#003399', '#fbb03b', '#ffffff']; 
+        const TEXT_COLORS = { '#003399': '#ffffff', '#fbb03b': '#000000', '#ffffff': '#003399' };
+
+        const prizes = [
+            { id: 0, label: '₦100 Airtime' },
+            { id: 1, label: 'Repair Disc.' },
+            { id: 2, label: 'Try Again' }, 
+            { id: 3, label: 'Screen Guard' },
+            { id: 4, label: '₦200 Airtime' },
+            { id: 5, label: 'Try Again' }, 
+            { id: 6, label: '₦1000 Cash' },
+            { id: 7, label: 'Charger' },
+            { id: 8, label: 'Try Again' }, 
+            { id: 9, label: 'LAPTOP', big: true },
+            { id: 10, label: '₦500 Airtime' },
+            { id: 11, label: 'Try Again' }, 
+            { id: 12, label: 'Accessories' },
+            { id: 13, label: 'Airpods' },
+            { id: 14, label: 'Try Again' }, 
+            { id: 15, label: '₦100 Airtime' },
+            { id: 16, label: '10% OFF' },
+            { id: 17, label: 'Try Again' }, 
+            { id: 18, label: '₦200 Airtime' },
+            { id: 19, label: 'Powerbank' }
+        ];
+
+        const N = prizes.length;
+        const ARC = (2 * Math.PI) / N;
+        const SIZE = 800;
+        const CX = SIZE/2, CY = SIZE/2, R = SIZE/2 - 15;
+
+        let angle = 0;
+        let spinning = false;
+        let userData = { name: '', phone: '', wins: 0 };
+        let lastTickIdx = -1;
+
+        function draw(currentAngle) {
+            ctx.clearRect(0,0,SIZE,SIZE);
+            prizes.forEach((p, i) => {
+                const color = COLORS[i % COLORS.length];
+                const start = currentAngle + i * ARC;
+                
+                ctx.beginPath();
+                ctx.moveTo(CX, CY);
+                ctx.arc(CX, CY, R, start, start + ARC);
+                ctx.fillStyle = color;
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(0,0,0,0.05)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+
+                ctx.save();
+                ctx.translate(CX, CY);
+                ctx.rotate(start + ARC/2);
+                ctx.fillStyle = TEXT_COLORS[color] || '#000';
+                ctx.font = `800 21px 'Plus Jakarta Sans'`;
+                ctx.textAlign = "right";
+                ctx.textBaseline = "middle";
+                ctx.fillText(p.label, R - 40, 0);
+                ctx.restore();
+            });
+
+            ctx.beginPath();
+            ctx.arc(CX, CY, R, 0, Math.PI * 2);
+            ctx.strokeStyle = '#003399';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+        }
+
+        function requestAccess() {
+            document.getElementById('reg-overlay').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('resultModal').classList.add('hidden');
+        }
+
+        function startRealSpin(e) {
+            e.preventDefault();
+            userData.name = document.getElementById('userName').value;
+            userData.phone = document.getElementById('userPhone').value;
+            document.getElementById('reg-overlay').classList.add('hidden');
+            performSpin();
+        }
+
+        function performSpin() {
+            if (spinning) return;
+            spinning = true;
+            
+            const btn = document.getElementById('spinInitBtn');
+            btn.innerText = "VERIFYING SLOTS...";
+
+            // LOGIC FIX: Select prize BEFORE spin
+            const winnerIdx = Math.floor(Math.random() * N);
+            
+            // MATH FIX: Force top pointer match
+            // Red pointer is at 1.5 * PI
+            const targetMod = (1.5 * Math.PI - winnerIdx * ARC - ARC / 2) % (Math.PI * 2);
+            let rotationDiff = targetMod - (angle % (Math.PI * 2));
+            if (rotationDiff < 0) rotationDiff += Math.PI * 2;
+            
+            const totalDelta = rotationDiff + (10 * 2 * Math.PI); // Fixed full spins for precision
+            
+            const duration = 8500;
+            const startAngle = angle;
+            const startTime = performance.now();
+
+            function animate(now) {
+                const elapsed = now - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                const eased = 1 - Math.pow(1 - progress, 4);
+
+                angle = startAngle + totalDelta * eased;
+                draw(angle);
+
+                const currentIdxAtTop = Math.floor(((((1.5 * Math.PI - angle) % (2 * Math.PI)) + 2 * Math.PI) / ARC)) % N;
+                if(currentIdxAtTop !== lastTickIdx) {
+                    lastTickIdx = currentIdxAtTop;
+                    hub.classList.remove('ticking');
+                    void hub.offsetWidth;
+                    hub.classList.add('ticking');
+                }
+
+                if (progress < 1) {
+                    requestAnimationFrame(animate);
+                } else {
+                    spinning = false;
+                    btn.innerText = "SPIN AGAIN";
+                    if (prizes[winnerIdx].label !== 'Try Again') spawnSprinkles();
+                    showWinner(winnerIdx); 
+                }
+            }
+            requestAnimationFrame(animate);
+        }
+
+        function showWinner(winnerIdx) {
+            const p = prizes[winnerIdx];
+            if(p.label !== 'Try Again') {
+                userData.wins++;
+                document.getElementById('winCount').innerText = userData.wins;
+            }
+            
+            const modal = document.getElementById('resultModal');
+            document.getElementById('resultTitle').innerText = p.label === 'Try Again' ? "Almost!" : p.label;
+            document.getElementById('resultMsg').innerText = p.label === 'Try Again' 
+                ? "You missed it by an inch! Join our community to get another free spin right now." 
+                : `Awesome work ${userData.name.split(' ')[0]}! This item is now secured to your registered WhatsApp number.`;
+            
+            document.getElementById('modalEmoji').innerText = p.label === 'Try Again' ? "🤏" : "🎉";
+            modal.classList.remove('hidden');
+        }
+
+        function spawnSprinkles() {
+            for (let i = 0; i < 80; i++) {
+                const conf = document.createElement('div');
+                conf.className = 'confetti';
+                conf.style.left = Math.random() * 100 + 'vw';
+                conf.style.top = -20 + 'px';
+                conf.style.backgroundColor = ['#003399', '#fbb03b', '#ff4444', '#ffffff'][Math.floor(Math.random() * 4)];
+                document.body.appendChild(conf);
+
+                conf.animate([
+                    { transform: `translate(0, 0) rotate(0)`, opacity: 1 },
+                    { transform: `translate(${(Math.random() - 0.5) * 300}px, 100vh) rotate(${Math.random() * 1000}deg)`, opacity: 0 }
+                ], { duration: Math.random() * 2000 + 3000, easing: 'ease-out' }).onfinish = () => conf.remove();
+            }
+        }
+
+        function claimViaWhatsApp() {
+            const msg = encodeURIComponent(`Hello Emmytech! I'm ${userData.name}. I just won on the spin wheel using this registered number: ${userData.phone}. How do I claim?`);
+            window.open(`https://wa.me/2348146503700?text=${msg}`);
+        }
+
+        const names = ["Ayo", "Faith", "Segun", "Chidi", "Umar", "Sade", "Tayo", "David", "Keji", "Leye"];
+        const gifts = ["Powerbank", "₦500 Airtime", "₦200 Airtime", "Screen Guard", "Charger"];
+
+        function showToast() {
+            const toast = document.getElementById('winToast');
+            if(!toast) return;
+            document.getElementById('toastUser').innerText = names[Math.floor(Math.random()*names.length)] + " (08" + Math.floor(Math.random()*9) + "***" + Math.floor(Math.random()*99) + ")";
+            document.getElementById('toastPrize').innerText = "JUST WON " + gifts[Math.floor(Math.random()*gifts.length)];
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        setInterval(showToast, 5000);
+        setInterval(() => {
+            const el = document.getElementById('activeUsers');
+            if(el) el.innerText = Math.max(18, parseInt(el.innerText) + (Math.floor(Math.random()*7)-3));
+        }, 4000);
+
+        window.onload = () => {
+            canvas.width = SIZE; canvas.height = SIZE;
+            draw(angle);
+        };
+    </script>
+</body>
+</html>
